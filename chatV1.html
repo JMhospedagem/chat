@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <title>Chat P2P WebRTC (sem servidor)</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; }
+    body { margin: 20px; max-width: 900px; }
+    textarea { width: 100%; height: 120px; font-family: ui-monospace, monospace; }
+    #log { height: 200px; overflow: auto; background: #111; color: #0f0; padding: 10px; white-space: pre-wrap; }
+    .row { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+    .row > div { border: 1px solid #ddd; padding: 12px; border-radius: 8px; }
+    button { padding: 8px 12px; }
+    #status { font-weight: 600; }
+    .muted { color: #666; font-size: 0.9em; }
+    input[type=text] { width: 100%; padding: 8px; }
+    .actions { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Chat P2P WebRTC</h1>
+  <p id="status">Status: inicializando…</p>
+  <p class="muted">Dica: em LAN, deixe sem STUN. Pela internet, ative STUN no código (comentado abaixo).</p>
+
+  <div class="row">
+    <div>
+      <h3>Lado A (inicia a conversa)</h3>
+      <div class="actions">
+        <button id="btnCreateOffer">1) Criar oferta</button>
+        <button id="btnAcceptAnswer" disabled>3) Colar resposta e conectar</button>
+      </div>
+      <label>Oferta (copie e envie para o Lado B)</label>
+      <textarea id="offer"></textarea>
+      <label>Resposta do B (cole aqui)</label>
+      <textarea id="answerFromB"></textarea>
+    </div>
+
+    <div>
+      <h3>Lado B (responde)</h3>
+      <div class="actions">
+        <button id="btnAcceptOffer">2) Colar oferta do A e gerar resposta</button>
+      </div>
+      <label>Oferta do A (cole aqui)</label>
+      <textarea id="offerFromA"></textarea>
+      <label>Resposta (copie e envie para o Lado A)</label>
+      <textarea id="answer"></textarea>
+    </div>
+  </div>
+
+  <h3>Chat</h3>
+  <div id="log"></div>
+  <div class="actions" style="margin-top:10px;">
+    <input type="text" id="msg" placeholder="Digite e pressione Enviar" disabled />
+    <button id="send" disabled>Enviar</button>
+  </div>
+
+  <script>
+    // Para LAN: mantenha iceServers vazio.
+    // Para internet: DESCOMENTE o bloco de STUN abaixo.
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        // { urls: ["stun:stun.l.google.com:19302", "stun:global.stun.twilio.com:3478"] }
+      ]
+    });
+
+    let dc; // DataChannel
+    const logEl = document.getElementById('log');
+    const statusEl = document.getElementById('status');
+    const offerEl = document.getElementById('offer');
+    const offerFromAEl = document.getElementById('offerFromA');
+    const answerEl = document.getElementById('answer');
+    const answerFromBEl = document.getElementById('answerFromB');
+    const btnCreateOffer = document.getElementById('btnCreateOffer');
+    const btnAcceptOffer = document.getElementById('btnAcceptOffer');
+    const btnAcceptAnswer = document.getElementById('btnAcceptAnswer');
+    const msgInput = document.getElementById('msg');
+    const sendBtn = document.getElementById('send');
+
+    function log(line) {
+      logEl.textContent += line + "\n";
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setStatus(s) {
+      statusEl.textContent = "Status: " + s;
+    }
+
+    function enableChat(enabled) {
+      msgInput.disabled = !enabled;
+      sendBtn.disabled = !enabled;
+    }
+
+    function setupDataChannel(channel) {
+      dc = channel;
+      dc.onopen = () => { setStatus('canal aberto'); enableChat(true); };
+      dc.onclose = () => { setStatus('canal fechado'); enableChat(false); };
+      dc.onmessage = (e) => log("Parceiro: " + e.data);
+    }
+
+    // Lado B: receber canal criado pelo A
+    pc.ondatachannel = (ev) => {
+      setupDataChannel(ev.channel);
+    };
+
+    // Atualiza status da conexão
+    pc.onconnectionstatechange = () => setStatus(pc.connectionState);
+
+    // Ajuda a esperar o ICE terminar para copiar uma SDP "completa"
+    function waitForIceGathering(pc) {
+      return new Promise(resolve => {
+        if (pc.iceGatheringState === 'complete') return resolve();
+        function check() {
+          if (pc.iceGatheringState === 'complete') {
+            pc.removeEventListener('icegatheringstatechange', check);
+            resolve();
+          }
+        }
+        pc.addEventListener('icegatheringstatechange', check);
+        // Fallback: também resolvemos quando onicecandidate dá null
+        pc.onicecandidate = (e) => { if (!e.candidate) resolve(); };
+      });
+    }
+
+    // Enviar mensagens
+    sendBtn.onclick = () => {
+      const text = msgInput.value.trim();
+      if (!text || !dc || dc.readyState !== 'open') return;
+      dc.send(text);
+      log("Você: " + text);
+      msgInput.value = '';
+    };
+
+    // Lado A: cria oferta
+    btnCreateOffer.onclick = async () => {
+      // A cria o canal
+      setupDataChannel(pc.createDataChannel('chat'));
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitForIceGathering(pc);
+      offerEl.value = JSON.stringify(pc.localDescription);
+      btnAcceptAnswer.disabled = false;
+      setStatus('oferta criada; envie ao B');
+    };
+
+    // Lado B: aceita oferta do A e gera resposta
+    btnAcceptOffer.onclick = async () => {
+      try {
+        const remote = JSON.parse(offerFromAEl.value);
+        await pc.setRemoteDescription(remote);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await waitForIceGathering(pc);
+        answerEl.value = JSON.stringify(pc.localDescription);
+        setStatus('resposta criada; envie ao A');
+      } catch (e) {
+        alert('Oferta inválida'); console.error(e);
+      }
+    };
+
+    // Lado A: cola resposta do B
+    btnAcceptAnswer.onclick = async () => {
+      try {
+        const remote = JSON.parse(answerFromBEl.value);
+        await pc.setRemoteDescription(remote);
+        setStatus('tentando conectar…');
+      } catch (e) {
+        alert('Resposta inválida'); console.error(e);
+      }
+    };
+
+    // UX extra: Enter para enviar
+    msgInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendBtn.click();
+    });
+  </script>
+</body>
+</html>

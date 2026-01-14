@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chat P2P WebRTC</title>
+  <link rel="shortcut icon" type="imagex/png" href="img/icone.png">
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      padding: 0px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+
+    .container {
+      width: 50%;
+      margin: 15px;
+      background: white;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+      overflow: hidden;
+      min-height: 600px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: #2c3e50;
+      color: white;
+      padding: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .header h1 {
+      font-size: 1.5em;
+    }
+
+    .status {
+      padding: 5px 15px;
+      border-radius: 20px;
+      font-size: 0.9em;
+      background: #e74c3c;
+    }
+
+    .status.connected {
+      background: #27ae60;
+    }
+
+    .chat-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .message {
+      padding: 15px;
+      border-radius: 10px;
+      word-wrap: break-word;
+    }
+
+    .message.assistant {
+      background: #ecf0f1;
+      color: #2c3e50;
+    }
+
+    .message.user {
+      background: #3498db;
+      color: white;
+      text-align: right;
+      margin-left: auto;
+    }
+
+    .message.error {
+      background: #e74c3c;
+      color: white;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 80px;
+      padding: 10px;
+      border: 2px solid #ddd;
+      border-radius: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 14px;
+      resize: vertical;
+      margin-top: 5px;
+      margin-bottom: 10px;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: #3498db;
+    }
+
+    input[type=text] {
+      flex: 1;
+      padding: 12px;
+      border: 2px solid #ddd;
+      border-radius: 10px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+
+    input[type=text]:focus {
+      outline: none;
+      border-color: #3498db;
+    }
+
+    .input-container {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      padding: 20px;
+      background: white;
+    }
+
+    .button-container,
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 12px 20px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: all 0.3s ease;
+      background: #3498db;
+      color: white;
+    }
+
+    button:hover {
+      background: #2980b9;
+    }
+
+    button:disabled {
+      background: #95a5a6;
+      cursor: not-allowed;
+    }
+
+    #log {
+      height: 200px;
+      overflow: auto;
+      background: #111;
+      color: #0f0;
+      padding: 10px;
+      white-space: pre-wrap;
+      border-radius: 10px;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .row>div {
+      flex: 1;
+      min-width: 280px;
+      border: 1px solid #ddd;
+      padding: 12px;
+      border-radius: 10px;
+      background: #f4f6f7;
+    }
+
+    .settings {
+      padding: 15px 20px;
+      background: #34495e;
+      color: white;
+      display: flex;
+      gap: 15px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .settings label {
+      font-weight: bold;
+    }
+
+    .settings input {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      border-radius: 5px;
+      background: white;
+      color: #2c3e50;
+    }
+
+    footer {
+      background-color: #426499;
+      color: #ffffff;
+      text-align: center;
+      padding: 1rem 0;
+      margin-top: auto;
+      width: 100%;
+    }
+
+    .cor-link-rodape {
+      color: #ffffff;
+    }
+
+    .cor-nome-dev-rodape {
+      color: #cccccc;
+    }
+
+    .texto-rodape {
+      font-size: 100%;
+      text-align: left;
+    }
+
+    /* Mobile */
+    @media (max-width: 600px) {
+      .container {
+        width: 90%;
+        height: auto;
+      }
+
+      input[type=text] {
+        width: 100%;
+      }
+
+      .input-container {
+        flex-direction: column;
+        gap: 15px;
+      }
+
+      .button-container {
+        justify-content: space-between;
+        width: 100%;
+      }
+
+      button {
+        flex: 1;
+        padding: 12px;
+      }
+
+      .row {
+        flex-direction: column;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .container {
+        width: 80%;
+        height: auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Chat P2P WebRTC</h1>
+      <div class="status" id="status">Inicializando…</div>
+    </div>
+
+    <div class="chat-container">
+
+      <div class="row" id="connectionArea">
+        <div>
+          <h3>Lado A (inicia a conversa)</h3>
+          <div class="button-container">
+            <button id="btnCreateOffer">1) Criar oferta</button>
+            <button id="btnAcceptAnswer" disabled>3) Colar resposta e conectar</button>
+          </div>
+          <label>Oferta (copie e envie para o Lado B)</label>
+          <textarea id="offer"></textarea>
+          <label>Resposta do B (cole aqui)</label>
+          <textarea id="answerFromB"></textarea>
+        </div>
+
+        <div>
+          <h3>Lado B (responde)</h3>
+          <div class="button-container">
+            <button id="btnAcceptOffer">2) Colar oferta do A e gerar resposta</button>
+          </div>
+          <label>Oferta do A (cole aqui)</label>
+          <textarea id="offerFromA"></textarea>
+          <label>Resposta (copie e envie para o Lado A)</label>
+          <textarea id="answer"></textarea>
+        </div>
+      </div>
+
+      <h3>Mensagens</h3>
+      <div id="log"></div>
+
+      <div class="input-container">
+        <input type="text" id="mensagem" placeholder="Digite e pressione Enter" disabled />
+        <div class="button-container">
+          <button id="enviar" disabled>Enviar</button>
+          <button id="enviarImagem" disabled>Imagem</button>
+          <input type="file" id="entradaImagemArquivo" accept="image/*" style="display:none;" />
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    <div align="center" class="credit">
+      <a href="https://grupo.jm7087.com" class="cor-link-rodape">Grupo JM7087</a>
+      © Copyright 2010-
+      <script type="text/javascript">
+        document.write(new Date().getFullYear());
+      </script>
+      . Todos os direitos reservados. Desenvolvido <span class="cor-nome-dev-rodape"> João Marcos</span><span
+        class="texto-rodape">.
+    </div>
+  </footer>
+
+  <script>
+    const conexao = new RTCPeerConnection({
+      iceServers: [
+        { urls: ["stun:stun.l.google.com:19302", "stun:global.stun.twilio.com:3478"] }
+      ]
+    });
+
+    let canalDeDados;
+    const elementoLog = document.getElementById('log');
+    const elementoStatus = document.getElementById('status');
+    const elementoOferta = document.getElementById('offer');
+    const elementoOfertaDeA = document.getElementById('offerFromA');
+    const elementoResposta = document.getElementById('answer');
+    const elementoRespostaDeB = document.getElementById('answerFromB');
+    const botaoCriarOferta = document.getElementById('btnCreateOffer');
+    const botaoAceitarOferta = document.getElementById('btnAcceptOffer');
+    const botaoAceitarResposta = document.getElementById('btnAcceptAnswer');
+  const entradaMensagem = document.getElementById('mensagem');
+  const botaoEnviar = document.getElementById('enviar');
+
+    function registrar(linha) {
+      const span = document.createElement('span');
+      span.textContent = linha;
+      span.style.display = 'block';
+      span.style.color = '#0f0';
+      elementoLog.appendChild(span);
+      elementoLog.scrollTop = elementoLog.scrollHeight;
+    }
+
+    function definirStatus(status) {
+      elementoStatus.textContent = status;
+    }
+
+    function habilitarChat(habilitado) {
+      entradaMensagem.disabled = !habilitado;
+      botaoEnviar.disabled = !habilitado;
+      botaoEnviarImagem.disabled = !habilitado;
+    }
+
+    // Função para tocar som de pip
+    function tocarPip() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = 880;
+      g.gain.value = 0.1;
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start();
+      o.stop(ctx.currentTime + 0.15);
+      o.onended = () => ctx.close();
+    }
+
+    // Função para exibir imagem no log
+    function registrarImagem(src, remetente = 'Contato') {
+      const img = document.createElement('img');
+      img.src = src;
+      img.style.maxWidth = '200px';
+      img.style.display = 'block';
+      img.style.margin = '8px 0';
+      elementoLog.appendChild(document.createTextNode(remetente + ':'));
+      elementoLog.appendChild(document.createElement('br'));
+      elementoLog.appendChild(img);
+      elementoLog.scrollTop = elementoLog.scrollHeight;
+    }
+
+    function configurarCanalDeDados(canal) {
+      canalDeDados = canal;
+      canalDeDados.onopen = () => {
+        definirStatus('Canal aberto');
+        elementoStatus.classList.add('connected');
+        habilitarChat(true);
+        // Minimizar área de conexão
+        const area = document.getElementById('connectionArea');
+        if (area) area.style.display = 'none';
+        // Aumentar altura do log
+        elementoLog.style.height = '400px';
+      };
+      canalDeDados.onclose = () => {
+        definirStatus('Canal fechado');
+        elementoStatus.classList.remove('connected');
+        habilitarChat(false);
+        // Restaurar área de conexão e altura do log
+        const area = document.getElementById('connectionArea');
+        if (area) area.style.display = '';
+        elementoLog.style.height = '200px';
+      };
+      canalDeDados.onmessage = (e) => {
+        if (e.data.startsWith('IMG:')) {
+          registrarImagem(e.data.slice(4));
+          tocarPip();
+        } else {
+          registrar("Contato: " + e.data);
+          tocarPip();
+        }
+      };
+    }
+
+    conexao.ondatachannel = (ev) => {
+      configurarCanalDeDados(ev.channel);
+    };
+
+    conexao.onconnectionstatechange = () => definirStatus(conexao.connectionState);
+
+    function aguardarColetaIce(pc) {
+      return new Promise(resolve => {
+        if (pc.iceGatheringState === 'complete') return resolve();
+        function verificar() {
+          if (pc.iceGatheringState === 'complete') {
+            pc.removeEventListener('icegatheringstatechange', verificar);
+            resolve();
+          }
+        }
+        pc.addEventListener('icegatheringstatechange', verificar);
+        pc.onicecandidate = (e) => { if (!e.candidate) resolve(); };
+      });
+    }
+
+    botaoEnviar.onclick = () => {
+      const texto = entradaMensagem.value.trim();
+      if (!texto || !canalDeDados || canalDeDados.readyState !== 'open') return;
+      canalDeDados.send(texto);
+      registrar("Você: " + texto);
+      entradaMensagem.value = '';
+    };
+
+  // Envio de imagem com botão único
+  const botaoEnviarImagem = document.getElementById('enviarImagem');
+  const entradaImagem = document.getElementById('entradaImagemArquivo');
+    botaoEnviarImagem.onclick = () => {
+      entradaImagem.click();
+    };
+    entradaImagem.onchange = () => {
+      const arquivo = entradaImagem.files[0];
+      if (!arquivo || !canalDeDados || canalDeDados.readyState !== 'open') return;
+      const leitor = new FileReader();
+      leitor.onload = function (e) {
+        canalDeDados.send('IMG:' + e.target.result);
+        registrarImagem(e.target.result, 'Você');
+      };
+      leitor.readAsDataURL(arquivo);
+      entradaImagem.value = '';
+    };
+
+    botaoCriarOferta.onclick = async () => {
+      configurarCanalDeDados(conexao.createDataChannel('chat'));
+      const oferta = await conexao.createOffer();
+      await conexao.setLocalDescription(oferta);
+      await aguardarColetaIce(conexao);
+      elementoOferta.value = JSON.stringify(conexao.localDescription);
+      botaoAceitarResposta.disabled = false;
+      definirStatus('Oferta criada; envie ao B');
+    };
+
+    botaoAceitarOferta.onclick = async () => {
+      try {
+        const remoto = JSON.parse(elementoOfertaDeA.value);
+        await conexao.setRemoteDescription(remoto);
+        const resposta = await conexao.createAnswer();
+        await conexao.setLocalDescription(resposta);
+        await aguardarColetaIce(conexao);
+        elementoResposta.value = JSON.stringify(conexao.localDescription);
+        definirStatus('Resposta criada; envie ao A');
+      } catch (e) {
+        alert('Oferta inválida'); console.error(e);
+      }
+    };
+
+    botaoAceitarResposta.onclick = async () => {
+      try {
+        const remoto = JSON.parse(elementoRespostaDeB.value);
+        await conexao.setRemoteDescription(remoto);
+        definirStatus('Tentando conectar…');
+      } catch (e) {
+        alert('Resposta inválida'); console.error(e);
+      }
+    };
+
+    entradaMensagem.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') botaoEnviar.click();
+    });
+  </script>
+</body>
+
+</html>
